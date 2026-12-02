@@ -537,6 +537,14 @@ endereço noreply da conta (`188444927+brunogarcia25941@users.noreply.github.com
 que liga sempre ao utilizador. Commits anteriores (até `95b96e0`) mantêm o
 email antigo.
 
+**Gráfico de contribuições do GitHub**: só conta commits que estão no branch
+principal (`main`) do repositório. Por isso o trabalho faz-se na `develop` mas **cada
+envio vai também para a `main`**: `git push origin develop` e
+`git push origin develop:main` (avança a `main` sem reescrever nada; nunca usar
+squash ao juntar, senão os commits individuais deixam de contar). O email dos
+commits tem de ser o noreply da conta (ver acima). Em 02/12/2026 a `main` foi
+avançada até à `develop` (antes só tinha o "Initial commit").
+
 ## Convenções de código
 
 - Comentários no código em **português**, explicando o "porquê", não só o
