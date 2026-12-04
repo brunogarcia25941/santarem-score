@@ -136,6 +136,16 @@ etc.
   - `notification_log`: cada envio de push (destinatários, enviados, tokens inválidos, erro,
     duração), escrito pela Edge Function `send-goal-notification`. Retenção 365 dias.
   A hora (`at`) é a do servidor; o golo registado offline fica com a hora da sincronização.
+- ✅ Fiabilidade das notificações (corrigido em 12/2026): o registo do token só corre depois
+  de os favoritos serem lidos (antes registava lista vazia no arranque e, por corrida,
+  apagava os clubes do aparelho → avisos perdidos ao acaso), corre em série
+  (`inOrder`), usa os favoritos mais recentes (`setPushFavorites`) e repete-se a cada
+  regresso a primeiro plano. Com a app aberta o sistema mostra TODAS as notificações; o
+  banner do Realtime só aparece em aparelhos sem push ativo. A Edge Function repete
+  falhas de rede (3x), usa ttl 1 h e guarda bilhetes (`push_tickets`); `pg_cron`
+  (`recibos-notificacoes`, 5 em 5 min) pede os recibos e preenche
+  `notification_log.delivered/delivery_errors`, apagando tokens `DeviceNotRegistered`.
+  Para diagnosticar um aviso em falta: `notification_log` (recipients/sent/delivered).
 - ✅ Permissão de notificações: pedida pelo sistema na 1.ª abertura (`FirstLaunchPush`,
   a seguir ao aviso de privacidade, uma só vez), sem janela própria. O canal Android é
   criado ANTES de pedir (obrigatório no Android 13+). Só `requestPushPermission` pede;
@@ -537,13 +547,11 @@ endereço noreply da conta (`188444927+brunogarcia25941@users.noreply.github.com
 que liga sempre ao utilizador. Commits anteriores (até `95b96e0`) mantêm o
 email antigo.
 
-**Gráfico de contribuições do GitHub**: só conta commits que estão no branch
-principal (`main`) do repositório. Por isso o trabalho faz-se na `develop` mas **cada
-envio vai também para a `main`**: `git push origin develop` e
-`git push origin develop:main` (avança a `main` sem reescrever nada; nunca usar
-squash ao juntar, senão os commits individuais deixam de contar). O email dos
-commits tem de ser o noreply da conta (ver acima). Em 02/12/2026 a `main` foi
-avançada até à `develop` (antes só tinha o "Initial commit").
+**Fluxo de branches** (decisão do Bruno): trabalha-se sempre na `develop`
+(`git push origin develop`). A `main` só avança quando uma atualização está pronta a ser
+lançada (`git push origin develop:main`, sem squash), e só quando o Bruno o pedir. O
+gráfico de contribuições do GitHub só conta commits que chegaram à `main`, por isso os da
+`develop` aparecem nessa altura (nos dias em que foram feitos).
 
 ## Convenções de código
 

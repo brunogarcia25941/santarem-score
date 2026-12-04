@@ -13,8 +13,9 @@ import { syncOfflineQueue } from '@/services/matchActions';
 import {
   anyPushEnabled,
   askPushPermissionOnFirstLaunch,
-  getPushPermissionStatus,
   getPushPrefs,
+  isPushActive,
+  setPushFavorites,
   syncPushToken,
 } from '@/services/pushNotifications';
 import { flush, initAnalytics, newSession, setScreen, track } from '@/services/analytics';
@@ -57,6 +58,9 @@ function RealtimeGoalWatcher() {
           if (!match || !isMounted.current) return;
           // Registo retroativo de um jogo já terminado: não é um acontecimento em direto.
           if (match.status === 'finished') return;
+
+          // Se este telemóvel recebe notificações dos favoritos, o sistema já avisa.
+          if (favoriteClubIds.length > 0 && (await isPushActive())) return;
 
           const involvesFav =
             favoriteClubIds.length === 0 ||
@@ -204,27 +208,28 @@ function AnalyticsTracker() {
 }
 
 function PushTokenSync() {
-  const { favoriteClubIds } = useFavorites();
-  const wasGranted = useRef<boolean | null>(null);
+  const { favoriteClubIds, isLoading } = useFavorites();
 
   useEffect(() => {
+    // Antes de os favoritos serem lidos a lista parece vazia: registar nesse momento apagava os
+    // clubes do telemóvel no servidor.
+    if (isLoading) return;
+    setPushFavorites(favoriteClubIds);
+
     // Regista o aparelho (novo token ou novos favoritos). Nunca pede permissão sozinho.
     const sync = () =>
       getPushPrefs().then((prefs) => {
         if (anyPushEnabled(prefs)) syncPushToken(favoriteClubIds, prefs);
       });
     sync();
-    getPushPermissionStatus().then((status) => (wasGranted.current = status === 'granted'));
 
-    // Quem vai às definições do telemóvel ligar as notificações fica registado ao voltar.
-    const sub = AppState.addEventListener('change', async (state: AppStateStatus) => {
-      if (state !== 'active') return;
-      const granted = (await getPushPermissionStatus()) === 'granted';
-      if (granted && wasGranted.current === false) sync();
-      wasGranted.current = granted;
+    // Sempre que a app volta a primeiro plano: repõe o registo (permissão dada nas definições,
+    // token renovado, falha de rede anterior).
+    const sub = AppState.addEventListener('change', (state: AppStateStatus) => {
+      if (state === 'active') sync();
     });
     return () => sub.remove();
-  }, [favoriteClubIds]);
+  }, [favoriteClubIds, isLoading]);
 
   return null;
 }

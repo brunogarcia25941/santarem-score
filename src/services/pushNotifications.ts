@@ -49,20 +49,18 @@ export async function setPushPrefs(prefs: PushPrefs): Promise<void> {
  * ilegível/inescrevível diretamente — ver migração `push_tokens_via_funcoes`).
  */
 
+// Com a app aberta o sistema mostra TODAS as notificações. Antes, golos e cartões eram
+// escondidos e substituídos por um banner ligado ao Realtime: se essa ligação estivesse caída
+// (muito comum depois de a app estar em segundo plano), o aviso perdia-se sem rasto.
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
-    // Com a app aberta o RealtimeGoalWatcher já mostra o seu próprio banner para
-    // golos e cartões (mostrar também o do sistema duplicava o aviso). Início e
-    // fim de jogo não têm banner próprio, por isso esses aparecem pelo sistema.
-    const type = notification.request.content.data?.type;
-    track('notification.received', { type: type ?? null, foreground: true });
-    const show = type === 'MATCH_START' || type === 'MATCH_END';
+    track('notification.received', { type: notification.request.content.data?.type ?? null, foreground: true });
     return {
-      shouldShowAlert: show,
-      shouldPlaySound: false,
+      shouldShowAlert: true,
+      shouldPlaySound: true,
       shouldSetBadge: false,
-      shouldShowBanner: show,
-      shouldShowList: show,
+      shouldShowBanner: true,
+      shouldShowList: true,
     };
   },
 });
@@ -137,14 +135,31 @@ async function getExpoPushToken(): Promise<string | null> {
   }
 }
 
+/** Favoritos mais recentes conhecidos (definidos pela app depois de os ler do armazenamento). */
+let knownFavorites: string[] | null = null;
+
+export function setPushFavorites(favoriteClubIds: string[]) {
+  knownFavorites = favoriteClubIds;
+}
+
 /**
- * Sincroniza o token com os clubes favoritos e as preferências. Não pede permissão (para
- * isso há `requestPushPermission`). Chamado no arranque, quando os favoritos mudam e depois
- * de se dar permissão.
+ * Os registos no servidor correm UM DE CADA VEZ, pela ordem em que foram pedidos. Em paralelo,
+ * um pedido antigo (com a lista de clubes vazia ou desatualizada) podia chegar depois do novo
+ * e deixar o telemóvel sem receber avisos.
  */
-export async function syncPushToken(favoriteClubIds: string[], prefs: PushPrefs): Promise<boolean> {
+let pending: Promise<unknown> = Promise.resolve();
+
+function inOrder<T>(task: () => Promise<T>): Promise<T> {
+  const run = pending.then(task);
+  pending = run.catch(() => {});
+  return run;
+}
+
+async function registerNow(fallbackFavorites: string[], prefs: PushPrefs): Promise<boolean> {
   const token = await getExpoPushToken();
   if (!token) return false;
+  // Lê-se no momento do envio: um pedido que esperou na fila usa sempre a lista atual.
+  const favoriteClubIds = knownFavorites ?? fallbackFavorites;
 
   // Escrita via função SECURITY DEFINER: um upsert direto exigiria política
   // de SELECT, que deixaria qualquer app listar os tokens de todos.
@@ -166,6 +181,22 @@ export async function syncPushToken(favoriteClubIds: string[], prefs: PushPrefs)
   return true;
 }
 
+/**
+ * Sincroniza o token com os clubes favoritos e as preferências. Não pede permissão (para
+ * isso há `requestPushPermission`). Chamado no arranque, quando os favoritos mudam, quando a
+ * app volta a primeiro plano e depois de se dar permissão.
+ */
+export function syncPushToken(favoriteClubIds: string[], prefs: PushPrefs): Promise<boolean> {
+  return inOrder(() => registerNow(favoriteClubIds, prefs));
+}
+
+/** true quando este telemóvel está em condições de receber os avisos pelo sistema. */
+export async function isPushActive(): Promise<boolean> {
+  if (!Device.isDevice) return false;
+  const { status } = await Notifications.getPermissionsAsync();
+  return status === 'granted' && anyPushEnabled(await getPushPrefs());
+}
+
 /** Estado atual da permissão, sem pedir nada ao utilizador. */
 export async function getPushPermissionStatus(): Promise<Notifications.PermissionStatus | 'unsupported'> {
   if (!Device.isDevice) return 'unsupported';
@@ -174,9 +205,11 @@ export async function getPushPermissionStatus(): Promise<Notifications.Permissio
 }
 
 /** Remove o token deste aparelho (utilizador desligou as notificações). */
-export async function disablePushToken(): Promise<void> {
-  const token = cachedToken ?? (await Notifications.getExpoPushTokenAsync().catch(() => null))?.data;
-  if (!token) return;
-  await supabase.rpc('unregister_push_token', { p_token: token });
-  track('push.unregister');
+export function disablePushToken(): Promise<void> {
+  return inOrder(async () => {
+    const token = cachedToken ?? (await Notifications.getExpoPushTokenAsync().catch(() => null))?.data;
+    if (!token) return;
+    await supabase.rpc('unregister_push_token', { p_token: token });
+    track('push.unregister');
+  });
 }
