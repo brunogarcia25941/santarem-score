@@ -75,6 +75,8 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
   const [minute, setMinute] = useState('');
   const [playerName, setPlayerName] = useState('');
   const [isPenalty, setIsPenalty] = useState(false);
+  // Posição do acontecimento que está no formulário para ser corrigido (null = a adicionar um novo)
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
 
   // Sempre que o modal abre, parte do estado atual do jogo em vez de valores antigos.
   useEffect(() => {
@@ -97,6 +99,7 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
     setMinute('');
     setPlayerName('');
     setIsPenalty(false);
+    setEditingIndex(null);
   }, [visible, match.id]);
 
   const dirty =
@@ -120,6 +123,14 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
   const clubName = (id: string) =>
     id === match.homeClub.id ? match.homeClub.shortName : match.awayClub.shortName;
 
+  const clearForm = () => {
+    setMinute('');
+    setPlayerName('');
+    setIsPenalty(false);
+    setEditingIndex(null);
+  };
+
+  /** Adiciona o acontecimento do formulário, ou substitui o que está a ser editado. */
   const addEvent = () => {
     const min = parseInt(minute, 10);
     if (Number.isNaN(min) || min < 0 || min > 130) {
@@ -127,29 +138,43 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
       return;
     }
     Haptics.selectionAsync();
+    const draft: DraftEvent = {
+      clubId,
+      eventType,
+      minute: min,
+      playerName: playerName.trim(),
+      isPenalty: eventType === 'GOAL' && isPenalty,
+    };
     setEvents((prev) =>
-      [
-        ...prev,
-        {
-          clubId,
-          eventType,
-          minute: min,
-          playerName: playerName.trim(),
-          isPenalty: eventType === 'GOAL' && isPenalty,
-        },
-      ].sort((a, b) => a.minute - b.minute)
+      (editingIndex === null ? [...prev, draft] : prev.map((e, i) => (i === editingIndex ? draft : e))).sort(
+        (a, b) => a.minute - b.minute
+      )
     );
-    setMinute('');
-    setPlayerName('');
-    setIsPenalty(false);
+    clearForm();
+  };
+
+  const editEvent = (index: number) => {
+    const e = events[index];
+    Haptics.selectionAsync();
+    setEditingIndex(index);
+    setClubId(e.clubId);
+    setEventType(e.eventType);
+    setMinute(String(e.minute));
+    setPlayerName(e.playerName);
+    setIsPenalty(e.isPenalty);
   };
 
   const removeEvent = (index: number) => {
     Haptics.selectionAsync();
     setEvents((prev) => prev.filter((_, i) => i !== index));
+    clearForm();
   };
 
   const save = async () => {
+    if (editingIndex !== null) {
+      Alert.alert('Acontecimento a meio', 'Guarda ou cancela a alteração do acontecimento antes de guardar o resultado.');
+      return;
+    }
     const home = parseInt(homeScore, 10);
     const away = parseInt(awayScore, 10);
     if (Number.isNaN(home) || Number.isNaN(away) || home < 0 || away < 0) {
@@ -288,20 +313,36 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
               events.map((e, i) => (
                 <View key={`${i}-${e.minute}-${e.eventType}`} style={[styles.eventRow, { borderColor: t.border }]}>
                   <Text style={[styles.eventMinute, { color: brand.amber }]}>{e.minute}'</Text>
-                  <Text style={[styles.eventText, { color: t.text }]} numberOfLines={2}>
-                    {EVENT_LABEL[e.eventType]} · {clubName(e.clubId)}
-                    {e.playerName ? ` · ${e.playerName}` : ''}
-                    {e.isPenalty ? ' (pen.)' : ''}
-                  </Text>
-                  <TouchableOpacity onPress={() => removeEvent(i)} hitSlop={10}>
+                  <TouchableOpacity style={{ flex: 1 }} onPress={() => editEvent(i)}>
+                    <Text
+                      style={[styles.eventText, { color: editingIndex === i ? brand.forest : t.text }]}
+                      numberOfLines={2}
+                    >
+                      {EVENT_LABEL[e.eventType]} · {clubName(e.clubId)}
+                      {e.playerName ? ` · ${e.playerName}` : ''}
+                      {e.isPenalty ? ' (pen.)' : ''}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => editEvent(i)} hitSlop={10} accessibilityLabel="Editar">
+                    <Ionicons name="pencil-outline" size={18} color={brand.forest} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => removeEvent(i)} hitSlop={10} accessibilityLabel="Apagar">
                     <Ionicons name="trash-outline" size={18} color={brand.red} />
                   </TouchableOpacity>
                 </View>
               ))
             )}
 
-            {/* Novo acontecimento */}
-            <View style={[styles.newEvent, { borderColor: t.border }]}>
+            {/* Novo acontecimento (ou o que está a ser editado) */}
+            <View style={[styles.newEvent, { borderColor: editingIndex !== null ? brand.forest : t.border }]}>
+              {editingIndex !== null && (
+                <View style={styles.switchRow}>
+                  <Text style={[styles.switchLabel, { color: brand.forest, fontWeight: '800' }]}>A editar acontecimento</Text>
+                  <TouchableOpacity onPress={clearForm} hitSlop={10}>
+                    <Text style={[styles.switchLabel, { color: t.textMuted }]}>Cancelar</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
               <View style={styles.chipRow}>
                 {[match.homeClub, match.awayClub].map((c) => (
                   <TouchableOpacity
@@ -367,8 +408,10 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
 
           {/* Fixo em baixo, onde o polegar espera o botão principal: adicionar o acontecimento do formulário. */}
           <TouchableOpacity style={styles.addBtn} onPress={addEvent}>
-            <Ionicons name="add" size={20} color="#fff" />
-            <Text style={styles.addBtnText}>Adicionar acontecimento</Text>
+            <Ionicons name={editingIndex === null ? 'add' : 'checkmark'} size={20} color="#fff" />
+            <Text style={styles.addBtnText}>
+              {editingIndex === null ? 'Adicionar acontecimento' : 'Guardar acontecimento'}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -399,7 +442,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   eventMinute: { width: 36, fontWeight: '800', fontSize: 13 },
-  eventText: { flex: 1, fontSize: 13, fontWeight: '500' },
+  eventText: { fontSize: 13, fontWeight: '500' },
   newEvent: { marginTop: 14, padding: 12, borderWidth: 1, borderRadius: 12, gap: 10 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5 },

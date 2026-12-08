@@ -24,12 +24,23 @@ import { track, trackError } from '@/services/analytics';
 import { useNow } from '@/hooks/useNow';
 
 type Tab = 'period' | 'goal' | 'card' | 'events';
+type EventType = 'GOAL' | 'OWN_GOAL' | 'YELLOW_CARD' | 'RED_CARD';
+
+/** Cópia editável de um acontecimento (o original só muda ao guardar). */
+interface EditDraft {
+  id: string;
+  clubId: string;
+  eventType: EventType;
+  minute: string;
+  playerName: string;
+  isPenalty: boolean;
+}
 type PeriodAction = 'start_first_half' | 'end_first_half' | 'start_second_half' | 'end_match';
 
 interface ColaboradorPanelModalProps {
   visible: boolean;
   match: Match;
-  /** Linhas de `match_events` deste jogo (para listar e apagar). */
+  /** Linhas de `match_events` deste jogo (para listar, editar e apagar). */
   events: any[];
   onClose: () => void;
   /** Chamado depois de qualquer alteração, para o ecrã do jogo recarregar. */
@@ -78,6 +89,9 @@ export function ColaboradorPanelModal({
   const [isOwnGoal, setIsOwnGoal] = useState(false);
   const [eventMinute, setEventMinute] = useState('');
 
+  // Acontecimento a ser editado na lista (null = a ver a lista)
+  const [editing, setEditing] = useState<EditDraft | null>(null);
+
   // Ao abrir, parte do estado atual do jogo: separador certo e minuto do relógio.
   useEffect(() => {
     if (!visible) return;
@@ -87,12 +101,14 @@ export function ColaboradorPanelModal({
     setIsPenalty(false);
     setIsOwnGoal(false);
     setEventMinute(String(currentMinute(match) ?? ''));
+    setEditing(null);
   }, [visible, match.id]);
 
   const switchTab = (tab: Tab) => {
     Haptics.selectionAsync();
     // O minuto do relógio avançou desde que o painel abriu.
     if (tab === 'goal' || tab === 'card') setEventMinute(String(currentMinute(match) ?? ''));
+    setEditing(null);
     setActiveTab(tab);
   };
 
@@ -186,6 +202,53 @@ export function ColaboradorPanelModal({
     }
   };
 
+  // --- Editar acontecimentos ---------------------------------------------------
+  const startEdit = (evt: any) => {
+    Haptics.selectionAsync();
+    setEditing({
+      id: evt.id,
+      clubId: evt.club_id,
+      eventType: evt.event_type,
+      minute: String(evt.minute ?? ''),
+      playerName: evt.player_name ?? '',
+      isPenalty: Boolean(evt.is_penalty),
+    });
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    const minute = parseInt(editing.minute, 10);
+    if (Number.isNaN(minute) || minute < 0 || minute > 130) {
+      Alert.alert('Minuto inválido', 'Indica um minuto entre 0 e 130.');
+      return;
+    }
+    setBusy(true);
+    const { data, error } = await supabase
+      .from('match_events')
+      .update({
+        club_id: editing.clubId,
+        event_type: editing.eventType,
+        minute,
+        player_name: editing.playerName.trim() || null,
+        is_penalty: editing.eventType === 'GOAL' && editing.isPenalty,
+      })
+      .eq('id', editing.id)
+      .select('id');
+    setBusy(false);
+
+    // Sem erro mas sem linhas alteradas: a base de dados não deixou (prazo ou permissão).
+    if (error || !data?.length) {
+      trackError('collaborator.event_update', error ?? 'sem permissão', { match_id: match.id, event_id: editing.id });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      Alert.alert('Não foi possível guardar', error?.message ?? 'Já não tens permissão para corrigir este acontecimento.');
+      return;
+    }
+    track('collaborator.event_update', { match_id: match.id, event_id: editing.id, event_type: editing.eventType });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setEditing(null);
+    onChanged();
+  };
+
   // --- Apagar acontecimentos ---------------------------------------------------
   const confirmDelete = (evt: any) => {
     const club = evt.club_id === match.homeClub.id ? match.homeClub.shortName : match.awayClub.shortName;
@@ -240,7 +303,7 @@ export function ColaboradorPanelModal({
     <View style={styles.body}>
       <Text style={[styles.notice, { color: t.textMuted }]}>
         {match.status === 'finished'
-          ? 'O jogo já terminou. Já não é possível registar novos acontecimentos aqui — podes apagar os que estiverem errados no separador "Lista".'
+          ? 'O jogo já terminou. Já não é possível registar novos acontecimentos aqui — podes corrigir ou apagar os que estiverem errados no separador "Lista".'
           : 'O jogo ainda não começou. Inicia o jogo no separador "Tempo" para poderes registar acontecimentos.'}
       </Text>
       {match.status !== 'finished' && (
@@ -418,8 +481,8 @@ export function ColaboradorPanelModal({
                 </View>
               ))}
 
-            {/* Lista / apagar */}
-            {activeTab === 'events' && (
+            {/* Lista: editar / apagar */}
+            {activeTab === 'events' && !editing && (
               <View style={styles.body}>
                 {sortedEvents.length === 0 ? (
                   <Text style={[styles.notice, { color: t.textMuted }]}>Ainda não há acontecimentos registados.</Text>
@@ -429,18 +492,106 @@ export function ColaboradorPanelModal({
                     return (
                       <View key={evt.id} style={[styles.eventRow, { borderColor: t.border }]}>
                         <Text style={[styles.eventMinute, { color: brand.amber }]}>{evt.minute}'</Text>
-                        <Text style={[styles.eventText, { color: t.text }]} numberOfLines={2}>
-                          {EVENT_LABEL[evt.event_type]} · {club}
-                          {evt.player_name ? ` · ${evt.player_name}` : ''}
-                          {evt.is_penalty ? ' (pen.)' : ''}
-                        </Text>
-                        <TouchableOpacity onPress={() => confirmDelete(evt)} hitSlop={10}>
+                        <TouchableOpacity style={{ flex: 1 }} onPress={() => startEdit(evt)}>
+                          <Text style={[styles.eventText, { color: t.text }]} numberOfLines={2}>
+                            {EVENT_LABEL[evt.event_type]} · {club}
+                            {evt.player_name ? ` · ${evt.player_name}` : ''}
+                            {evt.is_penalty ? ' (pen.)' : ''}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => startEdit(evt)} hitSlop={10} accessibilityLabel="Editar">
+                          <Ionicons name="pencil-outline" size={20} color={brand.forest} />
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => confirmDelete(evt)} hitSlop={10} accessibilityLabel="Apagar">
                           <Ionicons name="trash-outline" size={20} color={brand.red} />
                         </TouchableOpacity>
                       </View>
                     );
                   })
                 )}
+              </View>
+            )}
+
+            {/* Formulário de edição */}
+            {activeTab === 'events' && editing && (
+              <View style={styles.body}>
+                <Text style={[styles.label, { color: t.textMuted }]}>Tipo</Text>
+                <View style={styles.typeRow}>
+                  {(Object.keys(EVENT_LABEL) as EventType[]).map((type) => (
+                    <TouchableOpacity
+                      key={type}
+                      style={[
+                        styles.typeChip,
+                        editing.eventType === type && { borderColor: brand.forest, backgroundColor: brand.forestMuted },
+                      ]}
+                      onPress={() => setEditing({ ...editing, eventType: type })}
+                    >
+                      <Text style={[styles.clubChoiceText, { color: t.text }]}>{EVENT_LABEL[type]}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={[styles.label, { color: t.textMuted }]}>
+                  {editing.eventType === 'OWN_GOAL' ? 'Equipa do jogador (autogolo)' : 'Equipa'}
+                </Text>
+                <View style={styles.clubSelectorRow}>
+                  {[match.homeClub, match.awayClub].map((c) => (
+                    <TouchableOpacity
+                      key={c.id}
+                      style={[
+                        styles.clubChoiceBtn,
+                        editing.clubId === c.id && { borderColor: brand.forest, backgroundColor: brand.forestMuted },
+                      ]}
+                      onPress={() => setEditing({ ...editing, clubId: c.id })}
+                    >
+                      <Text style={[styles.clubChoiceText, { color: t.text }]} numberOfLines={1}>
+                        {c.shortName}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <View style={styles.inlineRow}>
+                  <View style={{ width: 80 }}>
+                    <Text style={[styles.label, { color: t.textMuted }]}>Minuto</Text>
+                    <TextInput
+                      style={inputStyle}
+                      keyboardType="number-pad"
+                      maxLength={3}
+                      value={editing.minute}
+                      onChangeText={(v) => setEditing({ ...editing, minute: v })}
+                      selectTextOnFocus
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.label, { color: t.textMuted }]}>Jogador (opcional)</Text>
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="Nome ou número"
+                      placeholderTextColor={t.textFaint}
+                      value={editing.playerName}
+                      onChangeText={(v) => setEditing({ ...editing, playerName: v })}
+                    />
+                  </View>
+                </View>
+
+                {editing.eventType === 'GOAL' && (
+                  <View style={styles.switchRow}>
+                    <Text style={[styles.switchLabel, { color: t.text }]}>Penálti</Text>
+                    <Switch value={editing.isPenalty} onValueChange={(v) => setEditing({ ...editing, isPenalty: v })} />
+                  </View>
+                )}
+
+                <TouchableOpacity
+                  style={[styles.actionBtn, { backgroundColor: brand.forest }, busy && { opacity: 0.6 }]}
+                  onPress={saveEdit}
+                  disabled={busy}
+                >
+                  <Text style={styles.actionBtnText}>{busy ? 'A guardar…' : 'Guardar alterações'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.cancelBtn} onPress={() => setEditing(null)}>
+                  <Text style={[styles.cancelText, { color: t.textMuted }]}>Cancelar</Text>
+                </TouchableOpacity>
               </View>
             )}
           </ScrollView>
@@ -497,7 +648,11 @@ const styles = StyleSheet.create({
   cardBtn: { flex: 1, height: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   eventRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   eventMinute: { width: 38, fontWeight: '800', fontSize: 13 },
-  eventText: { flex: 1, fontSize: 13, fontWeight: '500' },
+  eventText: { fontSize: 13, fontWeight: '500' },
+  typeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  typeChip: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, borderWidth: 1.5, borderColor: 'rgba(150,150,150,0.2)' },
+  cancelBtn: { alignItems: 'center', paddingVertical: 8 },
+  cancelText: { fontSize: 14, fontWeight: '700' },
   footer: { flexDirection: 'row', gap: 10, marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   footerBtn: {
     flex: 1,

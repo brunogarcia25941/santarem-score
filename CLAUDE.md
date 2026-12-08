@@ -26,7 +26,7 @@ etc.
 - ✅ Ligado a um Supabase real (projeto `santarem-score`, ver secção Supabase)
   — já não há dados mock/hardcoded.
 - ✅ 42 clubes reais + emblemas (badges) já estão no Supabase Storage/tabela.
-- ✅ Autenticação de colaboradors (login por email/password, sem signup público)
+- ✅ Autenticação de colaboradores (login por email/password, sem signup público)
   com RLS a proteger `matches`/`match_events`.
 - ✅ Fila offline de eventos (AsyncStorage) com sincronização automática.
 - ✅ Identidade visual própria (verde floresta + âmbar, nada de "verde
@@ -74,7 +74,7 @@ etc.
   (`ClubStats`, `src/utils/clubStats.ts`): posição, forma (últimos 5), casa/fora,
   golos por jogo, jogos sem sofrer, maior vitória/derrota (sem disciplina, a pedido). Calculado no
   cliente a partir dos jogos terminados. Não há melhores marcadores de propósito:
-  os colaboradors nem sempre indicam o jogador do golo.
+  os colaboradores nem sempre indicam o jogador do golo.
 - ✅ Partilhar jogo como imagem: ícone no cartão do placar (`app/match/[id].tsx`)
   → `MatchShareCard` (cartaz 4:5, fundo floodlights + degradé azul (cor da AF Santarém); emblemas sem círculo; estádio sempre, divisão/
   série/jornada, emblemas; ao centro hora (agendado), resultado + minuto (direto)
@@ -86,7 +86,7 @@ etc.
   Pillow; fundo do ícone/splash `#0c1326`); `af-santarem.png` é o da AF Santarém
   (aparece no canto superior esquerdo do cartaz de partilha). Mudar o ícone exige
   nova build.
-- ✅ Zona admin (`app/admin.tsx`, entrada em Perfil → "Zona Admin · Colaboradors", só
+- ✅ Zona admin (`app/admin.tsx`, entrada em Perfil → "Zona Admin · Colaboradores", só
   para `role = admin`): criar conta de colaborador (email + palavra-passe, com
   "Gerar") ligada a UM clube, mudar de clube, nova palavra-passe, retirar acesso
   (passa a `role = user`; a conta fica). Tudo passa pela Edge Function
@@ -171,6 +171,11 @@ etc.
   apagar (corrige o marcador via trigger); sobe com o teclado
   (`useKeyboardHeight`). Colaborador de qualquer das duas equipas regista eventos
   de ambas.
+- ✅ Editar acontecimentos: lápis (ou toque na linha) na "Lista" do painel e no ecrã de
+  corrigir resultado (tipo, equipa, minuto, jogador, penálti). Policy UPDATE com as mesmas
+  regras/janela; só estas 5 colunas são alteráveis (grant por coluna); trigger
+  `adjust_score_on_event_update` acerta o marcador se mudar equipa ou tipo; auditoria
+  `event.update` (antes/depois). Uma correção NÃO envia notificação.
 - ✅ Ficha do clube e Favoritos: separadores Jogos (direto + agendados) /
   Resultados (`MatchTabs`).
 - ✅ Quem pode corrigir: **admin sempre**; **colaborador só até 1 hora depois do
@@ -283,7 +288,7 @@ app/
     select-clubs.tsx — ecrã de primeira utilização, escolher clubes favoritos
   match/[id].tsx     — página de detalhe de um jogo
   club/[id].tsx      — ficha de um clube
-  colaborador-login.tsx — login modal para colaboradors de clube
+  colaborador-login.tsx — login modal para colaboradores de clube
   _layout.tsx        — root layout: Stack principal, providers, watchers globais
 src/
   components/        — componentes reutilizáveis (ver secção própria)
@@ -313,10 +318,10 @@ assets/images/textures/ — grass-background.jpg e floodlights.jpg (fotos reais
   **admin**.
 - Políticas RLS relevantes:
   - `matches`: SELECT público (`Jogos Leitura Pública`); UPDATE só para
-    `admin` ou para o `collaborator` do clube em causa (`Colaboradors podem
+    `admin` ou para o `collaborator` do clube em causa (`Colaboradores podem
     atualizar os seus jogos`).
   - `match_events`: SELECT público (`Eventos Leitura Pública`); INSERT só
-    para `authenticated` (`Colaboradors podem registar eventos dos seus
+    para `authenticated` (`Colaboradores podem registar eventos dos seus
     jogos`).
   - Antes desta ligação ao Supabase, RLS estava **desativado** em `matches`/
     `match_events`/`push_tokens` — foi uma falha de segurança real que foi
@@ -576,7 +581,7 @@ gráfico de contribuições do GitHub só conta commits que chegaram à `main`, 
   `finished_at` (só o admin os corrige). Adiados com nova data: Tomar–Vasco Gama e
   Torres Novas–Ouriquense (31/01/2027 15:00), Rebocho–Benavente (31/01/2027 15:00),
   Ouriense–Coruchense (14/03/2027 16:00). Mocarriense–Mação realizou-se a 23/09.
-- Contas de colaboradors geridas na Zona Admin da app; só há uma conta admin (a do
+- Contas de colaboradores geridas na Zona Admin da app; só há uma conta admin (a do
   Bruno, promovida por SQL).
 - Avisos de segurança do Supabase por resolver (ver secção própria) — não
   urgentes mas relevantes antes de um lançamento público.
