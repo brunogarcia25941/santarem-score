@@ -29,6 +29,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { groupMatches, defaultGroupIndex } from '@/utils/matchGroups';
 import { currentMinute } from '@/utils/matchClock';
 import { useNow } from '@/hooks/useNow';
+import { useAutoRefresh, usePullToRefresh } from '@/hooks/useAutoRefresh';
 import { track } from '@/services/analytics';
 import { EmptyState } from '@/components/EmptyState';
 import { MatchCardSkeleton } from '@/components/Skeleton';
@@ -56,8 +57,10 @@ export default function HomeScreen() {
   const isDark = useColorScheme() === 'dark';
   const { favoriteClubIds, isOnboardingCompleted, isLoading: favoritesLoading } = useFavorites();
   const { clubs } = useClubs();
-  const { matches, loading } = useLiveMatches();
-  const { getClubStanding } = useStandings();
+  const { matches, loading, refresh } = useLiveMatches();
+  const { getClubStanding, refresh: refreshStandings } = useStandings();
+  useAutoRefresh(refreshStandings);
+  const refreshControl = usePullToRefresh(() => Promise.all([refresh(), refreshStandings()]));
   const now = useNow(matches.some((m) => m.status === 'live'));
   const [selectedComp, setSelectedComp] = useState('Todas');
   const [activeCardIndex, setActiveCardIndex] = useState(0);
@@ -117,7 +120,7 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: isDark ? '#1a1b1e' : '#eef0f2' }]}>
       <StadiumTexture variant="grass" />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent} refreshControl={refreshControl}>
         {/* Carrossel de Equipas Favoritas */}
         {favoriteClubs.length > 0 && (
           <View style={styles.carouselContainer}>

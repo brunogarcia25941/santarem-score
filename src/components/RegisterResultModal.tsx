@@ -19,6 +19,7 @@ import { supabase } from '@/services/supabase';
 import { brand, getTheme } from '@/constants/theme';
 import { useKeyboardHeight, useSheetBottomPadding } from '@/hooks/useKeyboardHeight';
 import { track, trackError } from '@/services/analytics';
+import { parseShirtNumber, playerLabelFull } from '@/utils/eventPlayer';
 
 type EventType = 'GOAL' | 'OWN_GOAL' | 'YELLOW_CARD' | 'RED_CARD';
 
@@ -27,6 +28,7 @@ interface DraftEvent {
   eventType: EventType;
   minute: number;
   playerName: string;
+  playerNumber: number | null;
   isPenalty: boolean;
 }
 
@@ -74,6 +76,7 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
   const [eventType, setEventType] = useState<EventType>('GOAL');
   const [minute, setMinute] = useState('');
   const [playerName, setPlayerName] = useState('');
+  const [playerNumber, setPlayerNumber] = useState('');
   const [isPenalty, setIsPenalty] = useState(false);
   // Posição do acontecimento que está no formulário para ser corrigido (null = a adicionar um novo)
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
@@ -88,6 +91,7 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
         eventType: e.event_type as EventType,
         minute: e.minute ?? 0,
         playerName: e.player_name ?? '',
+        playerNumber: e.player_number ?? null,
         isPenalty: Boolean(e.is_penalty),
       }));
     setHomeScore(String(match.homeScore ?? 0));
@@ -98,6 +102,7 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
     setEventType('GOAL');
     setMinute('');
     setPlayerName('');
+    setPlayerNumber('');
     setIsPenalty(false);
     setEditingIndex(null);
   }, [visible, match.id]);
@@ -126,6 +131,7 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
   const clearForm = () => {
     setMinute('');
     setPlayerName('');
+    setPlayerNumber('');
     setIsPenalty(false);
     setEditingIndex(null);
   };
@@ -137,12 +143,18 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
       Alert.alert('Minuto inválido', 'Indica um minuto entre 0 e 130.');
       return;
     }
+    const number = parseShirtNumber(playerNumber);
+    if (number === undefined) {
+      Alert.alert('Número inválido', 'O número do jogador vai de 1 a 99.');
+      return;
+    }
     Haptics.selectionAsync();
     const draft: DraftEvent = {
       clubId,
       eventType,
       minute: min,
       playerName: playerName.trim(),
+      playerNumber: number,
       isPenalty: eventType === 'GOAL' && isPenalty,
     };
     setEvents((prev) =>
@@ -161,6 +173,7 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
     setEventType(e.eventType);
     setMinute(String(e.minute));
     setPlayerName(e.playerName);
+    setPlayerNumber(e.playerNumber != null ? String(e.playerNumber) : '');
     setIsPenalty(e.isPenalty);
   };
 
@@ -209,6 +222,7 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
         event_type: e.eventType,
         minute: e.minute,
         player_name: e.playerName || null,
+        player_number: e.playerNumber,
         is_penalty: e.isPenalty,
       })),
     });
@@ -319,7 +333,7 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
                       numberOfLines={2}
                     >
                       {EVENT_LABEL[e.eventType]} · {clubName(e.clubId)}
-                      {e.playerName ? ` · ${e.playerName}` : ''}
+                      {playerLabelFull(e.playerName, e.playerNumber) ? ` · ${playerLabelFull(e.playerName, e.playerNumber)}` : ''}
                       {e.isPenalty ? ' (pen.)' : ''}
                     </Text>
                   </TouchableOpacity>
@@ -378,22 +392,38 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
               </View>
 
               <View style={styles.inlineRow}>
-                <TextInput
-                  style={[...inputStyle, { width: 76 }]}
-                  placeholder="Min."
-                  placeholderTextColor={t.textFaint}
-                  keyboardType="number-pad"
-                  maxLength={3}
-                  value={minute}
-                  onChangeText={setMinute}
-                />
-                <TextInput
-                  style={[...inputStyle, { flex: 1 }]}
-                  placeholder="Jogador (opcional)"
-                  placeholderTextColor={t.textFaint}
-                  value={playerName}
-                  onChangeText={setPlayerName}
-                />
+                <View style={{ width: 68 }}>
+                  <Text style={[styles.fieldLabel, { color: t.textMuted }]}>Minuto</Text>
+                  <TextInput
+                    style={inputStyle}
+                    keyboardType="number-pad"
+                    maxLength={3}
+                    value={minute}
+                    onChangeText={setMinute}
+                  />
+                </View>
+                <View style={{ width: 60 }}>
+                  <Text style={[styles.fieldLabel, { color: t.textMuted }]}>N.º</Text>
+                  <TextInput
+                    style={inputStyle}
+                    placeholder="—"
+                    placeholderTextColor={t.textFaint}
+                    keyboardType="number-pad"
+                    maxLength={2}
+                    value={playerNumber}
+                    onChangeText={setPlayerNumber}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.fieldLabel, { color: t.textMuted }]}>Jogador (opcional)</Text>
+                  <TextInput
+                    style={inputStyle}
+                    placeholder="Nome"
+                    placeholderTextColor={t.textFaint}
+                    value={playerName}
+                    onChangeText={setPlayerName}
+                  />
+                </View>
               </View>
 
               {eventType === 'GOAL' && (
@@ -448,6 +478,7 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5 },
   chipText: { fontSize: 12, fontWeight: '700' },
   inlineRow: { flexDirection: 'row', gap: 8 },
+  fieldLabel: { fontSize: 11.5, fontWeight: '700', marginBottom: 4 },
   switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   switchLabel: { fontSize: 14, fontWeight: '500' },
   addBtn: {

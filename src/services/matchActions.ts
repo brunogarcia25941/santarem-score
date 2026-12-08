@@ -10,6 +10,7 @@ type MatchEventInput = {
   eventType: 'GOAL' | 'OWN_GOAL' | 'YELLOW_CARD' | 'RED_CARD';
   minute: number;
   playerName?: string;
+  playerNumber?: number | null;
   isPenalty?: boolean;
 };
 
@@ -22,6 +23,7 @@ async function insertEvent(event: MatchEventInput) {
       event_type: event.eventType,
       minute: Number(event.minute) || 0,
       player_name: event.playerName || null,
+      player_number: event.playerNumber ?? null,
       is_penalty: Boolean(event.isPenalty),
     })
     .select();

@@ -22,6 +22,7 @@ import { currentMinute } from '@/utils/matchClock';
 import { useKeyboardHeight, useSheetBottomPadding } from '@/hooks/useKeyboardHeight';
 import { track, trackError } from '@/services/analytics';
 import { useNow } from '@/hooks/useNow';
+import { parseShirtNumber, playerLabelFull } from '@/utils/eventPlayer';
 
 type Tab = 'period' | 'goal' | 'card' | 'events';
 type EventType = 'GOAL' | 'OWN_GOAL' | 'YELLOW_CARD' | 'RED_CARD';
@@ -33,6 +34,7 @@ interface EditDraft {
   eventType: EventType;
   minute: string;
   playerName: string;
+  playerNumber: string;
   isPenalty: boolean;
 }
 type PeriodAction = 'start_first_half' | 'end_first_half' | 'start_second_half' | 'end_match';
@@ -85,9 +87,9 @@ export function ColaboradorPanelModal({
   // Formulário de golo / cartão
   const [selectedClubId, setSelectedClubId] = useState<string>(match.homeClub.id);
   const [playerName, setPlayerName] = useState('');
+  const [playerNumber, setPlayerNumber] = useState('');
   const [isPenalty, setIsPenalty] = useState(false);
   const [isOwnGoal, setIsOwnGoal] = useState(false);
-  const [eventMinute, setEventMinute] = useState('');
 
   // Acontecimento a ser editado na lista (null = a ver a lista)
   const [editing, setEditing] = useState<EditDraft | null>(null);
@@ -98,16 +100,14 @@ export function ColaboradorPanelModal({
     setActiveTab(canAddEvents ? 'goal' : 'period');
     setSelectedClubId(match.homeClub.id);
     setPlayerName('');
+    setPlayerNumber('');
     setIsPenalty(false);
     setIsOwnGoal(false);
-    setEventMinute(String(currentMinute(match) ?? ''));
     setEditing(null);
   }, [visible, match.id]);
 
   const switchTab = (tab: Tab) => {
     Haptics.selectionAsync();
-    // O minuto do relógio avançou desde que o painel abriu.
-    if (tab === 'goal' || tab === 'card') setEventMinute(String(currentMinute(match) ?? ''));
     setEditing(null);
     setActiveTab(tab);
   };
@@ -161,19 +161,27 @@ export function ColaboradorPanelModal({
   };
 
   // --- Golos e cartões ---------------------------------------------------------
-  const parsedMinute = () => {
-    const n = parseInt(eventMinute, 10);
-    return Number.isNaN(n) ? (currentMinute(match) ?? 0) : n;
+  // Em direto o minuto é o do relógio no momento em que se confirma (corrige-se depois na Lista).
+  const liveMinute = () => currentMinute(match) ?? 0;
+
+  /** Número escrito, ou undefined (e aviso) se não for um número de camisola válido. */
+  const shirtNumber = (text: string) => {
+    const n = parseShirtNumber(text);
+    if (n === undefined) Alert.alert('Número inválido', 'O número do jogador vai de 1 a 99.');
+    return n;
   };
 
   const handleSendGoal = async () => {
+    const number = shirtNumber(isOwnGoal ? '' : playerNumber);
+    if (number === undefined) return;
     try {
       await submitMatchEvent({
         matchId: match.id,
         clubId: selectedClubId,
         eventType: isOwnGoal ? 'OWN_GOAL' : 'GOAL',
-        minute: parsedMinute(),
-        playerName: playerName.trim() || undefined,
+        minute: liveMinute(),
+        playerName: (isOwnGoal ? '' : playerName.trim()) || undefined,
+        playerNumber: number,
         isPenalty: isPenalty && !isOwnGoal,
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -186,13 +194,16 @@ export function ColaboradorPanelModal({
   };
 
   const handleSendCard = async (type: 'YELLOW_CARD' | 'RED_CARD') => {
+    const number = shirtNumber(playerNumber);
+    if (number === undefined) return;
     try {
       await submitMatchEvent({
         matchId: match.id,
         clubId: selectedClubId,
         eventType: type,
-        minute: parsedMinute(),
+        minute: liveMinute(),
         playerName: playerName.trim() || undefined,
+        playerNumber: number,
       });
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       onChanged();
@@ -211,6 +222,7 @@ export function ColaboradorPanelModal({
       eventType: evt.event_type,
       minute: String(evt.minute ?? ''),
       playerName: evt.player_name ?? '',
+      playerNumber: evt.player_number != null ? String(evt.player_number) : '',
       isPenalty: Boolean(evt.is_penalty),
     });
   };
@@ -222,6 +234,8 @@ export function ColaboradorPanelModal({
       Alert.alert('Minuto inválido', 'Indica um minuto entre 0 e 130.');
       return;
     }
+    const number = shirtNumber(editing.playerNumber);
+    if (number === undefined) return;
     setBusy(true);
     const { data, error } = await supabase
       .from('match_events')
@@ -230,6 +244,7 @@ export function ColaboradorPanelModal({
         event_type: editing.eventType,
         minute,
         player_name: editing.playerName.trim() || null,
+        player_number: number,
         is_penalty: editing.eventType === 'GOAL' && editing.isPenalty,
       })
       .eq('id', editing.id)
@@ -252,7 +267,8 @@ export function ColaboradorPanelModal({
   // --- Apagar e anular ----------------------------------------------------------
   const describe = (evt: any) => {
     const club = evt.club_id === match.homeClub.id ? match.homeClub.shortName : match.awayClub.shortName;
-    return `${EVENT_LABEL[evt.event_type]} · ${club} · ${evt.minute}'${evt.player_name ? ` · ${evt.player_name}` : ''}`;
+    const player = playerLabelFull(evt.player_name, evt.player_number);
+    return `${EVENT_LABEL[evt.event_type]} · ${club} · ${evt.minute}'${player ? ` · ${player}` : ''}`;
   };
   const isGoalEvent = (evt: any) => evt.event_type === 'GOAL' || evt.event_type === 'OWN_GOAL';
 
@@ -428,31 +444,32 @@ export function ColaboradorPanelModal({
                   <Text style={[styles.label, { color: t.textMuted }]}>Equipa que marcou</Text>
                   {clubSelector}
 
-                  <View style={styles.inlineRow}>
+                  {!isOwnGoal && (
+                    <View style={styles.inlineRow}>
                     <View style={{ width: 80 }}>
-                      <Text style={[styles.label, { color: t.textMuted }]}>Minuto</Text>
+                      <Text style={[styles.label, { color: t.textMuted }]}>N.º</Text>
                       <TextInput
                         style={inputStyle}
+                        placeholder="—"
+                        placeholderTextColor={t.textFaint}
                         keyboardType="number-pad"
-                        maxLength={3}
-                        value={eventMinute}
-                        onChangeText={setEventMinute}
-                        selectTextOnFocus
+                        maxLength={2}
+                        value={playerNumber}
+                        onChangeText={setPlayerNumber}
                       />
                     </View>
-                    {!isOwnGoal && (
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.label, { color: t.textMuted }]}>Marcador (opcional)</Text>
-                        <TextInput
-                          style={inputStyle}
-                          placeholder="Nome ou número"
-                          placeholderTextColor={t.textFaint}
-                          value={playerName}
-                          onChangeText={setPlayerName}
-                        />
-                      </View>
-                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.label, { color: t.textMuted }]}>Marcador (opcional)</Text>
+                      <TextInput
+                        style={inputStyle}
+                        placeholder="Nome do jogador"
+                        placeholderTextColor={t.textFaint}
+                        value={playerName}
+                        onChangeText={setPlayerName}
+                      />
+                    </View>
                   </View>
+                  )}
 
                   <View style={styles.switchRow}>
                     <Text style={[styles.switchLabel, { color: t.text }]}>Penálti</Text>
@@ -468,6 +485,8 @@ export function ColaboradorPanelModal({
                       }}
                     />
                   </View>
+
+                  <Text style={[styles.minuteHint, { color: t.textFaint }]}>Fica registado ao minuto {currentMinute(match, now) ?? 0}'.</Text>
 
                   <TouchableOpacity style={[styles.actionBtn, { backgroundColor: brand.forest }]} onPress={handleSendGoal}>
                     <Text style={styles.actionBtnText}>Confirmar golo ⚽</Text>
@@ -486,27 +505,30 @@ export function ColaboradorPanelModal({
 
                   <View style={styles.inlineRow}>
                     <View style={{ width: 80 }}>
-                      <Text style={[styles.label, { color: t.textMuted }]}>Minuto</Text>
+                      <Text style={[styles.label, { color: t.textMuted }]}>N.º</Text>
                       <TextInput
                         style={inputStyle}
+                        placeholder="—"
+                        placeholderTextColor={t.textFaint}
                         keyboardType="number-pad"
-                        maxLength={3}
-                        value={eventMinute}
-                        onChangeText={setEventMinute}
-                        selectTextOnFocus
+                        maxLength={2}
+                        value={playerNumber}
+                        onChangeText={setPlayerNumber}
                       />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.label, { color: t.textMuted }]}>Jogador (opcional)</Text>
                       <TextInput
                         style={inputStyle}
-                        placeholder="Nome ou dorsal"
+                        placeholder="Nome do jogador"
                         placeholderTextColor={t.textFaint}
                         value={playerName}
                         onChangeText={setPlayerName}
                       />
                     </View>
                   </View>
+
+                  <Text style={[styles.minuteHint, { color: t.textFaint }]}>Fica registado ao minuto {currentMinute(match, now) ?? 0}'.</Text>
 
                   <View style={styles.cardActionsRow}>
                     <TouchableOpacity style={[styles.cardBtn, { backgroundColor: brand.yellow }]} onPress={() => handleSendCard('YELLOW_CARD')}>
@@ -534,7 +556,7 @@ export function ColaboradorPanelModal({
                           <TouchableOpacity onPress={() => startEdit(evt)}>
                             <Text style={[styles.eventText, { color: t.text }]} numberOfLines={2}>
                               {EVENT_LABEL[evt.event_type]} · {club}
-                              {evt.player_name ? ` · ${evt.player_name}` : ''}
+                              {playerLabelFull(evt.player_name, evt.player_number) ? ` · ${playerLabelFull(evt.player_name, evt.player_number)}` : ''}
                               {evt.is_penalty ? ' (pen.)' : ''}
                             </Text>
                           </TouchableOpacity>
@@ -597,23 +619,36 @@ export function ColaboradorPanelModal({
                   ))}
                 </View>
 
+                <View style={styles.switchRow}>
+                  <Text style={[styles.switchLabel, { color: t.text }]}>Minuto de jogo</Text>
+                  <TextInput
+                    style={[...inputStyle, { width: 80, textAlign: 'center' }]}
+                    keyboardType="number-pad"
+                    maxLength={3}
+                    value={editing.minute}
+                    onChangeText={(v) => setEditing({ ...editing, minute: v })}
+                    selectTextOnFocus
+                  />
+                </View>
+
                 <View style={styles.inlineRow}>
                   <View style={{ width: 80 }}>
-                    <Text style={[styles.label, { color: t.textMuted }]}>Minuto</Text>
+                    <Text style={[styles.label, { color: t.textMuted }]}>N.º</Text>
                     <TextInput
                       style={inputStyle}
+                      placeholder="—"
+                      placeholderTextColor={t.textFaint}
                       keyboardType="number-pad"
-                      maxLength={3}
-                      value={editing.minute}
-                      onChangeText={(v) => setEditing({ ...editing, minute: v })}
-                      selectTextOnFocus
+                      maxLength={2}
+                      value={editing.playerNumber}
+                      onChangeText={(v) => setEditing({ ...editing, playerNumber: v })}
                     />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.label, { color: t.textMuted }]}>Jogador (opcional)</Text>
                     <TextInput
                       style={inputStyle}
-                      placeholder="Nome ou número"
+                      placeholder="Nome do jogador"
                       placeholderTextColor={t.textFaint}
                       value={editing.playerName}
                       onChangeText={(v) => setEditing({ ...editing, playerName: v })}
@@ -710,6 +745,7 @@ const styles = StyleSheet.create({
     borderColor: brand.red,
   },
   annulText: { color: brand.red, fontSize: 12, fontWeight: '800' },
+  minuteHint: { fontSize: 12, textAlign: 'center' },
   cancelBtn: { alignItems: 'center', paddingVertical: 8 },
   cancelText: { fontSize: 14, fontWeight: '700' },
   footer: { flexDirection: 'row', gap: 10, marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },

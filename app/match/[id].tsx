@@ -29,6 +29,8 @@ import { consumeMatchTransitionOrigin } from '@/utils/matchTransitionOrigin';
 import { formatMatchDateFull } from '@/utils/dateFormat';
 import { currentMinute } from '@/utils/matchClock';
 import { useNow } from '@/hooks/useNow';
+import { useAutoRefresh, usePullToRefresh } from '@/hooks/useAutoRefresh';
+import { playerLabel } from '@/utils/eventPlayer';
 import { canUsePanel, canEditResult } from '@/utils/matchAccess';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
@@ -196,6 +198,11 @@ export default function MatchDetailScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharing]);
 
+  // Atualiza ao entrar, ao voltar à app e de tempos a tempos (mais vezes com o jogo em curso).
+  const inPlay = match ? ['live', 'halftime', 'interrupted'].includes(match.status) : false;
+  useAutoRefresh(fetchMatchData, inPlay ? 20_000 : 60_000);
+  const refreshControl = usePullToRefresh(fetchMatchData);
+
   // Quem pode o quê (a base de dados é que garante; isto decide o que mostrar).
   const isCollaborator = !isAdmin && Boolean(match && (canManageClub(match.homeClub.id) || canManageClub(match.awayClub.id)));
   const role = { isAdmin, isCollaborator };
@@ -242,7 +249,7 @@ export default function MatchDetailScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: isDark ? '#1a1b1e' : '#eef0f2' }]}>
       <StadiumTexture variant="floodlights" />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} refreshControl={refreshControl}>
         {/* Placar de Jogo */}
         <View style={[styles.scoreCard, { backgroundColor: isDark ? '#202226' : '#ffffff' }]}>
           <TouchableOpacity
@@ -381,9 +388,10 @@ export default function MatchDetailScreen() {
                     : evt.event_type === 'YELLOW_CARD'
                       ? 'Amarelo'
                       : 'Vermelho';
+              const player = playerLabel(evt.player_name, evt.player_number);
               const label =
-                (evt.player_name || fallbackLabel) +
-                (evt.event_type === 'OWN_GOAL' && evt.player_name ? ' (a.g.)' : '') +
+                (player || fallbackLabel) +
+                (evt.event_type === 'OWN_GOAL' && player ? ' (a.g.)' : '') +
                 (evt.is_penalty ? ' (pen.)' : '');
               const textColor = isDark ? '#eef0f2' : '#1a1b1e';
 

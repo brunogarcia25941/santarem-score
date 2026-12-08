@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useFavorites } from '@/context/FavoritesContext';
 import { useLiveMatches } from '@/hooks/useLiveMatches';
+import { usePullToRefresh } from '@/hooks/useAutoRefresh';
 import { useClubs } from '@/hooks/useClubs';
 import { MatchTabs } from '@/components/MatchTabs';
 import { ClubBadge } from '@/components/ClubBadge';
@@ -24,7 +25,8 @@ export default function FavoritesScreen() {
   const router = useRouter();
   const isDark = useColorScheme() === 'dark';
   const { favoriteClubIds } = useFavorites();
-  const { matches } = useLiveMatches();
+  const { matches, refresh } = useLiveMatches();
+  const refreshControl = usePullToRefresh(refresh);
   const { clubs, loading } = useClubs();
 
   const favoriteMatches = matches.filter(
@@ -36,7 +38,7 @@ export default function FavoritesScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: isDark ? '#1a1b1e' : '#eef0f2' }]}>
       <StadiumTexture variant="grass" />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} refreshControl={refreshControl}>
         {loading ? (
           <View>
             {[0, 1, 2].map((i) => (

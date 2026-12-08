@@ -19,6 +19,7 @@ import { GestureDetector } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 import { useSwipeableTabs } from '@/hooks/useSwipeableTabs';
 import { track } from '@/services/analytics';
+import { useAutoRefresh, usePullToRefresh } from '@/hooks/useAutoRefresh';
 import { StandingsTable } from '@/components/StandingsTable';
 import { TableSkeleton } from '@/components/Skeleton';
 import { EmptyState } from '@/components/EmptyState';
@@ -79,7 +80,6 @@ export default function CompetitionsScreen() {
   }, [clubs]);
 
   async function fetchAllStandings() {
-    setLoading(true);
     const results = await Promise.all(
       DIVISIONS.map((div) =>
         supabase
@@ -93,9 +93,9 @@ export default function CompetitionsScreen() {
     setLoading(false);
   }
 
-  useEffect(() => {
-    fetchAllStandings();
-  }, []);
+  // Atualiza ao entrar no separador, ao voltar à app e de minuto a minuto.
+  useAutoRefresh(fetchAllStandings, 60_000);
+  const refreshControl = usePullToRefresh(fetchAllStandings);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: isDark ? '#1a1b1e' : '#eef0f2' }]}>
@@ -130,7 +130,7 @@ export default function CompetitionsScreen() {
         })}
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} refreshControl={refreshControl}>
         {/* Tabela — arrastável para o lado para percorrer as divisões */}
         <GestureDetector gesture={panGesture}>
         <Animated.View style={animatedStyle}>

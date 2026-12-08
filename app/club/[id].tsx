@@ -15,6 +15,7 @@ import * as Haptics from 'expo-haptics';
 import { useClubs } from '@/hooks/useClubs';
 import { useFavorites } from '@/context/FavoritesContext';
 import { useLiveMatches } from '@/hooks/useLiveMatches';
+import { usePullToRefresh } from '@/hooks/useAutoRefresh';
 import { MatchTabs } from '@/components/MatchTabs';
 import { ClubStats } from '@/components/ClubStats';
 import { track } from '@/services/analytics';
@@ -28,7 +29,8 @@ export default function ClubDetailScreen() {
   const isDark = useColorScheme() === 'dark';
   const { clubs, loading } = useClubs();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const { matches } = useLiveMatches();
+  const { matches, refresh } = useLiveMatches();
+  const refreshControl = usePullToRefresh(refresh);
   const [section, setSection] = useState<'games' | 'stats'>('games');
 
   const club = useMemo(() => {
@@ -66,7 +68,7 @@ export default function ClubDetailScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: isDark ? '#1a1b1e' : '#eef0f2' }]}>
       <StadiumTexture variant="grass" />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} refreshControl={refreshControl}>
         {/* Cartão de Apresentação do Clube */}
         <View style={[styles.clubHero, { backgroundColor: isDark ? '#202226' : '#ffffff' }]}>
           <ClubBadge club={club} size={72} />

@@ -10,6 +10,7 @@ import { GoalAlertBanner } from '@/components/GoalAlertBanner';
 import { vibrateGoal } from '@/services/notifications';
 import { supabase } from '@/services/supabase';
 import { syncOfflineQueue } from '@/services/matchActions';
+import { playerLabel } from '@/utils/eventPlayer';
 import {
   anyPushEnabled,
   askPushPermissionOnFirstLaunch,
@@ -70,7 +71,8 @@ function RealtimeGoalWatcher() {
 
           const name = (c: any) => (Array.isArray(c) ? c[0] : c)?.short_name ?? '';
           const scoreline = `${name(match.home)} ${match.home_score}-${match.away_score} ${name(match.away)}`;
-          const player = event.player_name ? `${event.player_name} ` : '';
+          const who = playerLabel(event.player_name, event.player_number);
+          const player = who ? `${who} ` : '';
 
           const headlines: Record<string, string> = {
             GOAL: '⚽ GOLO!',

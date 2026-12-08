@@ -183,6 +183,16 @@ etc.
   o resultado ou um vermelho (aparece, desaparece ou muda de equipa); nome/minuto/penálti
   não. Só com o jogo a decorrer ou até 1 h depois; nunca no registo retroativo (o ecrã
   "Corrigir resultado" nunca notifica). Auditoria: `event.annul` distinto de `event.delete`.
+- ✅ Jogador num acontecimento: `match_events.player_number` (1–99) + `player_name`. Em
+  direto o painel NÃO pede o minuto (usa o relógio; mostra "Fica registado ao minuto X");
+  o minuto só se edita na Lista e no "Corrigir resultado". Público vê o nome, ou "N.º 9"
+  se só houver número (`src/utils/eventPlayer.ts`); quem gere vê "Nome (n.º 9)".
+- ✅ Atualização automática (`src/hooks/useAutoRefresh.tsx`): o Realtime morre em segundo
+  plano no Android, por isso os ecrãs com resultados atualizam ao ganhar foco, ao voltar
+  à app (+2,5 s) e por polling (20 s com jogo em curso, 60 s sem), e têm "puxar para
+  atualizar". `useLiveMatches` faz leituras leves (só jogos de ontem a amanhã/em curso) e
+  aplica o payload do Realtime. (O minuto errado na 2.ª parte no Início era isto: dados
+  da 1.ª parte desatualizados.) Ecrãs novos com resultados devem usar estes hooks.
 - ✅ Ficha do clube e Favoritos: separadores Jogos (direto + agendados) /
   Resultados (`MatchTabs`).
 - ✅ Quem pode corrigir: **admin sempre**; **colaborador só até 1 hora depois do

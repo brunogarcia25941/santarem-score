@@ -24,8 +24,8 @@ export function useStandings() {
   const [standings, setStandings] = useState<StandingRow[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // `loading` só é verdadeiro na primeira leitura: atualizar não faz piscar o ecrã.
   const load = useCallback(async () => {
-    setLoading(true);
     const { data, error } = await supabase.from('standings').select('*');
     if (!error && data) {
       setStandings(data);
