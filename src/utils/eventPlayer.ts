@@ -25,3 +25,30 @@ export function parseShirtNumber(text: string): number | null | undefined {
   const n = Number(clean);
   return n >= 1 ? n : undefined;
 }
+
+interface LineupEntry {
+  club_id: string;
+  shirt_number: number | null;
+  player_name: string | null;
+}
+
+/**
+ * Nome a pôr no campo quando se muda o número (ou a equipa), a partir do onze inicial.
+ * Um nome escrito à mão nunca é substituído; um número que não está no onze (um suplente, por
+ * exemplo) deixa o nome vazio e regista-se só o número.
+ */
+export function autofillName(
+  lineups: LineupEntry[],
+  currentName: string,
+  from: { clubId: string; number: string },
+  to: { clubId: string; number: string }
+): string {
+  const lookup = ({ clubId, number }: { clubId: string; number: string }) => {
+    const n = parseShirtNumber(number);
+    if (!n) return '';
+    return lineups.find((l) => l.club_id === clubId && l.shirt_number === n)?.player_name?.trim() ?? '';
+  };
+  // Só se mexe no campo se estiver vazio ou se o que lá está tiver sido preenchido por esta regra.
+  if (currentName.trim() && currentName !== lookup(from)) return currentName;
+  return lookup(to);
+}

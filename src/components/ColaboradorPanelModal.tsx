@@ -22,7 +22,8 @@ import { currentMinute } from '@/utils/matchClock';
 import { useKeyboardHeight, useSheetBottomPadding } from '@/hooks/useKeyboardHeight';
 import { track, trackError } from '@/services/analytics';
 import { useNow } from '@/hooks/useNow';
-import { parseShirtNumber, playerLabelFull } from '@/utils/eventPlayer';
+import { autofillName, parseShirtNumber, playerLabelFull } from '@/utils/eventPlayer';
+import { LineupRow } from '@/components/LineupCard';
 
 type Tab = 'period' | 'goal' | 'card' | 'events';
 type EventType = 'GOAL' | 'OWN_GOAL' | 'YELLOW_CARD' | 'RED_CARD';
@@ -44,6 +45,8 @@ interface ColaboradorPanelModalProps {
   match: Match;
   /** Linhas de `match_events` deste jogo (para listar, editar e apagar). */
   events: any[];
+  /** Onzes iniciais: escrever o número preenche o nome. */
+  lineups: LineupRow[];
   onClose: () => void;
   /** Chamado depois de qualquer alteração, para o ecrã do jogo recarregar. */
   onChanged: () => void;
@@ -65,6 +68,7 @@ export function ColaboradorPanelModal({
   visible,
   match,
   events,
+  lineups,
   onClose,
   onChanged,
   onOpenLineup,
@@ -332,6 +336,33 @@ export function ColaboradorPanelModal({
     );
   };
 
+  const changeNumber = (number: string) => {
+    setPlayerName((name) =>
+      autofillName(lineups, name, { clubId: selectedClubId, number: playerNumber }, { clubId: selectedClubId, number })
+    );
+    setPlayerNumber(number);
+  };
+
+  const changeClub = (clubId: string) => {
+    setPlayerName((name) =>
+      autofillName(lineups, name, { clubId: selectedClubId, number: playerNumber }, { clubId, number: playerNumber })
+    );
+    setSelectedClubId(clubId);
+  };
+
+  // Na edição, o mesmo para o número e para a equipa.
+  const changeEditing = (patch: Partial<EditDraft>) => {
+    if (!editing) return;
+    const next = { ...editing, ...patch };
+    next.playerName = autofillName(
+      lineups,
+      editing.playerName,
+      { clubId: editing.clubId, number: editing.playerNumber },
+      { clubId: next.clubId, number: next.playerNumber }
+    );
+    setEditing(next);
+  };
+
   const inputStyle = [styles.input, { color: t.text, borderColor: t.border, backgroundColor: t.base }];
 
   const clubSelector = (
@@ -343,7 +374,7 @@ export function ColaboradorPanelModal({
             styles.clubChoiceBtn,
             selectedClubId === c.id && { borderColor: brand.forest, backgroundColor: brand.forestMuted },
           ]}
-          onPress={() => setSelectedClubId(c.id)}
+          onPress={() => changeClub(c.id)}
         >
           <Text style={[styles.clubChoiceText, { color: t.text }]} numberOfLines={1}>
             {c.shortName}
@@ -455,7 +486,7 @@ export function ColaboradorPanelModal({
                         keyboardType="number-pad"
                         maxLength={2}
                         value={playerNumber}
-                        onChangeText={setPlayerNumber}
+                        onChangeText={changeNumber}
                       />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -513,7 +544,7 @@ export function ColaboradorPanelModal({
                         keyboardType="number-pad"
                         maxLength={2}
                         value={playerNumber}
-                        onChangeText={setPlayerNumber}
+                        onChangeText={changeNumber}
                       />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -610,7 +641,7 @@ export function ColaboradorPanelModal({
                         styles.clubChoiceBtn,
                         editing.clubId === c.id && { borderColor: brand.forest, backgroundColor: brand.forestMuted },
                       ]}
-                      onPress={() => setEditing({ ...editing, clubId: c.id })}
+                      onPress={() => changeEditing({ clubId: c.id })}
                     >
                       <Text style={[styles.clubChoiceText, { color: t.text }]} numberOfLines={1}>
                         {c.shortName}
@@ -641,7 +672,7 @@ export function ColaboradorPanelModal({
                       keyboardType="number-pad"
                       maxLength={2}
                       value={editing.playerNumber}
-                      onChangeText={(v) => setEditing({ ...editing, playerNumber: v })}
+                      onChangeText={(v) => changeEditing({ playerNumber: v })}
                     />
                   </View>
                   <View style={{ flex: 1 }}>

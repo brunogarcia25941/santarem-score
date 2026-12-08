@@ -19,7 +19,8 @@ import { supabase } from '@/services/supabase';
 import { brand, getTheme } from '@/constants/theme';
 import { useKeyboardHeight, useSheetBottomPadding } from '@/hooks/useKeyboardHeight';
 import { track, trackError } from '@/services/analytics';
-import { parseShirtNumber, playerLabelFull } from '@/utils/eventPlayer';
+import { autofillName, parseShirtNumber, playerLabelFull } from '@/utils/eventPlayer';
+import { LineupRow } from '@/components/LineupCard';
 
 type EventType = 'GOAL' | 'OWN_GOAL' | 'YELLOW_CARD' | 'RED_CARD';
 
@@ -37,6 +38,8 @@ interface Props {
   match: Match;
   /** Eventos já guardados (linhas de `match_events`), para poderem ser editados sem se perderem. */
   existingEvents: any[];
+  /** Onzes iniciais: escrever o número preenche o nome. */
+  lineups: LineupRow[];
   onClose: () => void;
   onSaved: () => void;
   /** Abre o editor do onze inicial (o pai fecha este modal primeiro). */
@@ -57,7 +60,7 @@ const EVENT_LABEL: Record<EventType, string> = {
  * só se conhece um dos marcadores). A função SQL `admin_register_match_result`
  * grava tudo numa transação e não deixa os golos somarem duas vezes.
  */
-export function RegisterResultModal({ visible, match, existingEvents, onClose, onSaved, onOpenLineup }: Props) {
+export function RegisterResultModal({ visible, match, existingEvents, lineups, onClose, onSaved, onOpenLineup }: Props) {
   const isDark = useColorScheme() === 'dark';
   const t = getTheme(isDark);
   const keyboardHeight = useKeyboardHeight();
@@ -240,6 +243,16 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
     onClose();
   };
 
+  const changeNumber = (number: string) => {
+    setPlayerName((name) => autofillName(lineups, name, { clubId, number: playerNumber }, { clubId, number }));
+    setPlayerNumber(number);
+  };
+
+  const changeClub = (next: string) => {
+    setPlayerName((name) => autofillName(lineups, name, { clubId, number: playerNumber }, { clubId: next, number: playerNumber }));
+    setClubId(next);
+  };
+
   const inputStyle = [styles.input, { color: t.text, borderColor: t.border, backgroundColor: t.base }];
 
   return (
@@ -366,7 +379,7 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
                       { borderColor: t.border },
                       clubId === c.id && { borderColor: brand.forest, backgroundColor: brand.forestMuted },
                     ]}
-                    onPress={() => setClubId(c.id)}
+                    onPress={() => changeClub(c.id)}
                   >
                     <Text style={[styles.chipText, { color: t.text }]} numberOfLines={1}>
                       {c.shortName}
@@ -411,7 +424,7 @@ export function RegisterResultModal({ visible, match, existingEvents, onClose, o
                     keyboardType="number-pad"
                     maxLength={2}
                     value={playerNumber}
-                    onChangeText={setPlayerNumber}
+                    onChangeText={changeNumber}
                   />
                 </View>
                 <View style={{ flex: 1 }}>

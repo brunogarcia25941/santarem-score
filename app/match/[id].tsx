@@ -483,6 +483,7 @@ export default function MatchDetailScreen() {
             visible={isColaboradorModalVisible}
             match={match}
             events={events}
+            lineups={lineups}
             onChanged={fetchMatchData}
             onClose={() => setIsColaboradorModalVisible(false)}
             onOpenLineup={() => openFromPanel(setIsLineupModalVisible)}
@@ -503,6 +504,7 @@ export default function MatchDetailScreen() {
               visible={isResultModalVisible}
               match={match}
               existingEvents={events}
+              lineups={lineups}
               onClose={() => setIsResultModalVisible(false)}
               onSaved={fetchMatchData}
               onOpenLineup={() => {
