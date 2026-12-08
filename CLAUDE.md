@@ -595,9 +595,10 @@ gráfico de contribuições do GitHub só conta commits que chegaram à `main`, 
 
 ## Limitações conhecidas / decisões em aberto
 
-- Resultados registados até 12/11/2026 (J1–J8 da 1.ª Divisão, J1–J4 das Séries A e B
-  da 2.ª), copiados dos quadros da AF Santarém; 108 jogos terminados, sem
-  `finished_at` (só o admin os corrige). Adiados com nova data: Tomar–Vasco Gama e
+- Resultados registados até 08/12/2026 (J1–J12 da 1.ª Divisão, J1–J8 das Séries A e B
+  da 2.ª), copiados dos quadros da AF Santarém; 188 jogos terminados. Os copiados dos
+  quadros não têm `finished_at` (só o admin os corrige). Para atualizar: comparar primeiro
+  em leitura e gravar com `set_config('app.retroactive','on',true)` (sem notificações). Adiados com nova data: Tomar–Vasco Gama e
   Torres Novas–Ouriquense (31/01/2027 15:00), Rebocho–Benavente (31/01/2027 15:00),
   Ouriense–Coruchense (14/03/2027 16:00). Mocarriense–Mação realizou-se a 23/09.
 - Contas de colaboradores geridas na Zona Admin da app; só há uma conta admin (a do
