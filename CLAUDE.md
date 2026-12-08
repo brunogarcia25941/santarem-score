@@ -175,7 +175,14 @@ etc.
   corrigir resultado (tipo, equipa, minuto, jogador, penálti). Policy UPDATE com as mesmas
   regras/janela; só estas 5 colunas são alteráveis (grant por coluna); trigger
   `adjust_score_on_event_update` acerta o marcador se mudar equipa ou tipo; auditoria
-  `event.update` (antes/depois). Uma correção NÃO envia notificação.
+  `event.update` (antes/depois).
+- ✅ Notificações de acontecimentos: golo, autogolo e vermelho. **Amarelos não notificam**
+  (nem banner na app). "Anular golo" (botão na Lista, só com o jogo a decorrer; RPC
+  `annul_goal`) apaga e envia `GOAL_ANNULLED`; o caixote apaga sem avisar (num golo em
+  direto pergunta "engano" ou "anulado"). Edições só notificam (`CORRECTION`) se mudarem
+  o resultado ou um vermelho (aparece, desaparece ou muda de equipa); nome/minuto/penálti
+  não. Só com o jogo a decorrer ou até 1 h depois; nunca no registo retroativo (o ecrã
+  "Corrigir resultado" nunca notifica). Auditoria: `event.annul` distinto de `event.delete`.
 - ✅ Ficha do clube e Favoritos: separadores Jogos (direto + agendados) /
   Resultados (`MatchTabs`).
 - ✅ Quem pode corrigir: **admin sempre**; **colaborador só até 1 hora depois do

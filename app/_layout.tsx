@@ -75,9 +75,9 @@ function RealtimeGoalWatcher() {
           const headlines: Record<string, string> = {
             GOAL: '⚽ GOLO!',
             OWN_GOAL: '⚽ AUTOGOLO!',
-            YELLOW_CARD: '🟨 Cartão amarelo',
             RED_CARD: '🟥 Cartão vermelho',
           };
+          // Os amarelos não avisam: só se veem entrando no jogo.
           const title = headlines[event.event_type];
           if (!title) return;
 

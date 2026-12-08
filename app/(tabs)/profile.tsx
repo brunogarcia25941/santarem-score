@@ -159,7 +159,7 @@ export default function ProfileScreen() {
           <View style={styles.settingRow}>
             <View style={styles.settingText}>
               <Text style={[styles.settingLabel, { color: isDark ? '#eef0f2' : '#1a1b1e' }]}>Golos em Direto</Text>
-              <Text style={styles.settingSub}>Golos e cartões nos jogos dos teus clubes (de qualquer das equipas)</Text>
+              <Text style={styles.settingSub}>Golos e cartões vermelhos nos jogos dos teus clubes (de qualquer das equipas)</Text>
             </View>
             <Switch value={prefs.goals} onValueChange={(v) => handleToggle('goals', v)} disabled={togglingPush} />
           </View>

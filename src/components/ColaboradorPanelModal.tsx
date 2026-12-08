@@ -249,31 +249,69 @@ export function ColaboradorPanelModal({
     onChanged();
   };
 
-  // --- Apagar acontecimentos ---------------------------------------------------
-  const confirmDelete = (evt: any) => {
+  // --- Apagar e anular ----------------------------------------------------------
+  const describe = (evt: any) => {
     const club = evt.club_id === match.homeClub.id ? match.homeClub.shortName : match.awayClub.shortName;
-    const isGoal = evt.event_type === 'GOAL' || evt.event_type === 'OWN_GOAL';
+    return `${EVENT_LABEL[evt.event_type]} · ${club} · ${evt.minute}'${evt.player_name ? ` · ${evt.player_name}` : ''}`;
+  };
+  const isGoalEvent = (evt: any) => evt.event_type === 'GOAL' || evt.event_type === 'OWN_GOAL';
+
+  /** Apaga sem avisar ninguém: para registos feitos por engano. */
+  const deleteEvent = async (evt: any) => {
+    const { error } = await supabase.from('match_events').delete().eq('id', evt.id);
+    if (error) {
+      trackError('collaborator.event_delete', error, { match_id: match.id, event_id: evt.id });
+      Alert.alert('Erro', error.message);
+      return;
+    }
+    track('collaborator.event_delete', { match_id: match.id, event_id: evt.id });
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onChanged();
+  };
+
+  /** Golo anulado pelo árbitro: apaga E avisa quem segue o jogo. */
+  const annulGoal = async (evt: any) => {
+    const { error } = await supabase.rpc('annul_goal', { p_event_id: evt.id });
+    if (error) {
+      trackError('collaborator.goal_annul', error, { match_id: match.id, event_id: evt.id });
+      Alert.alert('Não foi possível anular', error.message);
+      return;
+    }
+    track('collaborator.goal_annul', { match_id: match.id, event_id: evt.id });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    onChanged();
+  };
+
+  const confirmAnnul = (evt: any) =>
     Alert.alert(
-      'Apagar acontecimento?',
-      `${EVENT_LABEL[evt.event_type]} · ${club} · ${evt.minute}'${evt.player_name ? ` · ${evt.player_name}` : ''}` +
-        (isGoal ? '\n\nO marcador é corrigido automaticamente.' : ''),
+      'Anular golo?',
+      `${describe(evt)}\n\nO marcador é corrigido e quem segue o jogo recebe o aviso "Golo anulado".`,
       [
         { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Apagar',
-          style: 'destructive',
-          onPress: async () => {
-            const { error } = await supabase.from('match_events').delete().eq('id', evt.id);
-            if (error) {
-              trackError('collaborator.event_delete', error, { match_id: match.id, event_id: evt.id });
-              Alert.alert('Erro', error.message);
-              return;
-            }
-            track('collaborator.event_delete', { match_id: match.id, event_id: evt.id });
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onChanged();
-          },
-        },
+        { text: 'Anular golo', style: 'destructive', onPress: () => annulGoal(evt) },
+      ]
+    );
+
+  const confirmDelete = (evt: any) => {
+    // Com o jogo a decorrer, um golo pode ter sido anulado (avisa) ou registado por engano (não avisa).
+    if (isGoalEvent(evt) && canAddEvents) {
+      Alert.alert(
+        'Remover golo',
+        `${describe(evt)}\n\nFoi o árbitro que anulou, ou registaste por engano?`,
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          { text: 'Foi engano', onPress: () => deleteEvent(evt) },
+          { text: 'Anulado (avisar)', style: 'destructive', onPress: () => annulGoal(evt) },
+        ]
+      );
+      return;
+    }
+    Alert.alert(
+      'Apagar acontecimento?',
+      describe(evt) + (isGoalEvent(evt) ? '\n\nO marcador é corrigido automaticamente.' : ''),
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Apagar', style: 'destructive', onPress: () => deleteEvent(evt) },
       ]
     );
   };
@@ -492,13 +530,21 @@ export function ColaboradorPanelModal({
                     return (
                       <View key={evt.id} style={[styles.eventRow, { borderColor: t.border }]}>
                         <Text style={[styles.eventMinute, { color: brand.amber }]}>{evt.minute}'</Text>
-                        <TouchableOpacity style={{ flex: 1 }} onPress={() => startEdit(evt)}>
-                          <Text style={[styles.eventText, { color: t.text }]} numberOfLines={2}>
-                            {EVENT_LABEL[evt.event_type]} · {club}
-                            {evt.player_name ? ` · ${evt.player_name}` : ''}
-                            {evt.is_penalty ? ' (pen.)' : ''}
-                          </Text>
-                        </TouchableOpacity>
+                        <View style={{ flex: 1 }}>
+                          <TouchableOpacity onPress={() => startEdit(evt)}>
+                            <Text style={[styles.eventText, { color: t.text }]} numberOfLines={2}>
+                              {EVENT_LABEL[evt.event_type]} · {club}
+                              {evt.player_name ? ` · ${evt.player_name}` : ''}
+                              {evt.is_penalty ? ' (pen.)' : ''}
+                            </Text>
+                          </TouchableOpacity>
+                          {isGoalEvent(evt) && canAddEvents && (
+                            <TouchableOpacity style={styles.annulBtn} onPress={() => confirmAnnul(evt)}>
+                              <Ionicons name="ban-outline" size={13} color={brand.red} />
+                              <Text style={styles.annulText}>Anular golo</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
                         <TouchableOpacity onPress={() => startEdit(evt)} hitSlop={10} accessibilityLabel="Editar">
                           <Ionicons name="pencil-outline" size={20} color={brand.forest} />
                         </TouchableOpacity>
@@ -651,6 +697,19 @@ const styles = StyleSheet.create({
   eventText: { fontSize: 13, fontWeight: '500' },
   typeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   typeChip: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, borderWidth: 1.5, borderColor: 'rgba(150,150,150,0.2)' },
+  annulBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: brand.red,
+  },
+  annulText: { color: brand.red, fontSize: 12, fontWeight: '800' },
   cancelBtn: { alignItems: 'center', paddingVertical: 8 },
   cancelText: { fontSize: 14, fontWeight: '700' },
   footer: { flexDirection: 'row', gap: 10, marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
